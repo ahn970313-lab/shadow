@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>완벽한 3D 지능형 과학실: 그림자 실험실</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        :root {
+            --bg-color: #f5f6fa;
+            --panel-bg: #ffffff;
+            --text-color: #2f3640;
+            --primary: #1e3799;
+        }
+        body {
+            font-family: 'Malgun Gothic', sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            overflow: hidden;
+        }
+        header {
+            background-color: var(--primary);
+            color: white;
+            padding: 15px 20px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            box-sizing: border-box;
+            z-index: 100;
+        }
+        .container {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            height: 100vh;
+            padding-top: 55px;
+            box-sizing: border-box;
+        }
+        .control-panel {
+            background: var(--panel-bg);
+            padding: 20px;
+            box-shadow: 4px 0 12px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            z-index: 90;
+            overflow-y: auto;
+        }
+        .panel h3 {
+            margin-top: 0;
+            margin-bottom: 15px;
+            font-size: 1rem;
+            border-bottom: 2px solid #edf2f7;
+            padding-bottom: 8px;
+            color: var(--primary);
+        }
+        .slider-group {
+            margin-bottom: 15px;
+        }
+        .slider-group label {
+            display: block;
+            font-size: 0.85rem;
+            margin-bottom: 6px;
+            font-weight: bold;
+        }
+        .slider-group input {
+            width: 100%;
+            cursor: pointer;
+        }
+        
+        .stage-area {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background-color: #11141a;
+        }
+        #webgl-container {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 우측 상단 상시 가이드 박스 */
+        .labels-container {
+            position: absolute;
+            top: 20px; 
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            pointer-events: none;
+            z-index: 100;
+        }
+        .clear-label {
+            background-color: rgba(255, 255, 255, 0.95);
+            color: #000000;
+            padding: 8px 14px;
+            font-size: 0.9rem;
+            font-weight: 900;
+            border-radius: 6px;
+            border: 2px solid #000000;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+        .lbl-guide { border-left: 6px solid #ffdd59; }
+
+        /* 🌟 [가독성 200% 대개조] 3D 공간을 벗어나 무조건 화면 정면에 큼직하게 배치되는 웹 전용 명찰 팻말 */
+        .overlay-label-box {
+            position: absolute;
+            background-color: #ffffff;
+            color: #000000;
+            padding: 10px 20px;
+            font-size: 1.2rem; /* 💡 시원시원하게 큰 크기로 격상 */
+            font-weight: 900;
+            border-radius: 8px;
+            border: 3px solid #000000;
+            box-shadow: 0 6px 15px rgba(0,0,0,0.4);
+            white-space: nowrap;
+            z-index: 200;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        /* 본그림자 및 반그림자 명찰 위치 셋팅 */
+        #htmlLabelUmbra {
+            right: 80px; /* 흰색 스크린 기준 오른쪽 여백지대에 큼직하게 안착 */
+            border-left: 10px solid #ff4d4d;
+        }
+        #htmlLabelPenumbra {
+            right: 80px;
+            border-left: 10px solid #718093;
+        }
+
+        /* 🌟 그림자 포인트와 명찰 상자를 실시간으로 엮어주는 벡터 지시선 */
+        .svg-overlay-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 150;
+        }
+        .leader-line {
+            stroke-width: 3;
+            stroke-dasharray: 4 4; /* 세련된 점선 라인 처리 */
+            fill: none;
+        }
+    </style>
+</head>
+<body>
+
+    <header>🎬 지능형 과학실: 실시간 3D 가상 우주 그림자 실험실</header>
+
+    <div class="container">
+        <div class="control-panel">
+            <div class="panel">
+                <h3>🍎 물체(사과/달) 위치 조절</h3>
+                <div class="slider-group">
+                    <label>좌우 이동 (X축 거리 조정)</label>
+                    <input type="range" id="appleX" min="-4" max="4" step="0.1" value="0">
+                </div>
+                <div class="slider-group">
+                    <label>상하 이동 (Y축 공전 위치 변동)</label>
+                    <input type="range" id="appleY" min="-2.5" max="2.5" step="0.1" value="0">
+                </div>
+            </div>
+
+            <div class="panel">
+                <h3>💡 조명(태양) 설정</h3>
+                <div class="slider-group">
+                    <label>조명 크기 (점광원 ↔ 거대 광원)</label>
+                    <input type="range" id="lightSize" min="0.5" max="2.5" step="0.1" value="1.5">
+                </div>
+            </div>
+
+            <div class="panel" style="font-size:0.85rem; color:#718093; line-height:1.6;">
+                <h3>🖱️ 3D 시점 조작법</h3>
+                <p>• <b>시점 회전:</b> 마우스 왼쪽 클릭 후 드래그</p>
+                <p>• <b>화면 이동:</b> 마우스 오른쪽 클릭 후 드래그</p>
+                <p>• <b>확대/축소:</b> 마우스 휠 스크롤</p>
+            </div>
+        </div>
+
+        <div class="stage-area" id="stageArea">
+            <div class="labels-container">
+                <div class="clear-label lbl-guide">🕹️ 마우스 드래그로 화면을 360도 자유롭게 돌려보세요!</div>
+            </div>
+            
+            <svg class="svg-overlay-layer">
+                <line id="lineUmbra" class="leader-line" stroke="#ff4d4d" />
+                <line id="linePenumbra" class="leader-line" stroke="#718093" />
+            </svg>
+
+            <div id="htmlLabelUmbra" class="overlay-label-box">🌑 본그림자 (진한 그림자)</div>
+            <div id="htmlLabelPenumbra" class="overlay-label-box">🌓 반그림자 (연한 그림자)</div>
+
+            <div id="webgl-container"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. Three.js 기본 세팅 ---
+        const container = document.getElementById('webgl-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0e1116);
+
+        const camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+        camera.position.set(0, 0, 22); 
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+        scene.add(ambientLight);
+
+        // --- 2. 3D 오브젝트 생성 ---
+        const lightGeom = new THREE.SphereGeometry(0.6, 32, 32);
+        const lightMat = new THREE.MeshBasicMaterial({ color: 0xffdd59 });
+        const lightMesh = new THREE.Mesh(lightGeom, lightMat);
+        lightMesh.position.set(-8, 0, 0);
+        scene.add(lightMesh);
+
+        const appleGeom = new THREE.SphereGeometry(0.9, 32, 32);
+        const appleMat = new THREE.MeshBasicMaterial({ color: 0xff4d4d });
+        const appleMesh = new THREE.Mesh(appleGeom, appleMat);
+        appleMesh.position.set(0, 0, 0);
+        scene.add(appleMesh);
+
+        const screenGeom = new THREE.PlaneGeometry(10, 10);
+        const screenMat = new THREE.MeshBasicMaterial({ color: 0xffffffff, side: THREE.DoubleSide });
+        const screenMesh = new THREE.Mesh(screenGeom, screenMat);
+        screenMesh.position.set(7, 0, 0);
+        screenMesh.rotation.y = -Math.PI / 2; 
+        scene.add(screenMesh);
+
+        const shadowGroup = new THREE.Group();
+        shadowGroup.position.set(6.95, 0, 0); 
+        shadowGroup.rotation.y = -Math.PI / 2;
+        scene.add(shadowGroup);
+
+        const penumbraGeom = new THREE.CircleGeometry(1, 64);
+        const penumbraMat = new THREE.MeshBasicMaterial({ color: 0x888888, side: THREE.DoubleSide });
+        const penumbraMesh = new THREE.Mesh(penumbraGeom, penumbraMat);
+        penumbraMesh.position.set(0, 0, 0.01); 
+        shadowGroup.add(penumbraMesh);
+
+        const umbraGeom = new THREE.CircleGeometry(1, 64);
+        const umbraMat = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.DoubleSide });
+        const umbraMesh = new THREE.Mesh(umbraGeom, umbraMat);
+        umbraMesh.position.set(0, 0, 0.02); 
+        shadowGroup.add(umbraMesh);
+
+        // 정밀 접선 광선 (점선 레이저) 생성
+        const rayMaterials = [
+            new THREE.LineDashedMaterial({ color: 0xff4d4d, dashSize: 0.3, gapSize: 0.15 }), 
+            new THREE.LineDashedMaterial({ color: 0xff4d4d, dashSize: 0.3, gapSize: 0.15 }),
+            new THREE.LineDashedMaterial({ color: 0xa4b0be, dashSize: 0.3, gapSize: 0.15 }), 
+            new THREE.LineDashedMaterial({ color: 0xa4b0be, dashSize: 0.3, gapSize: 0.15 })
+        ];
+
+        const rayLines = [];
+        for(let i=0; i<4; i++) {
+            const geom = new THREE.BufferGeometry();
+            const positions = new Float32Array(2 * 3); 
+            geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const line = new THREE.Line(geom, rayMaterials[i]);
+            line.computeLineDistances(); 
+            scene.add(line);
+            rayLines.push(line);
+        }
+
+        // --- 4. 실시간 조작 및 HTML 지시선 매핑 알고리즘 ---
+        const inputAppleX = document.getElementById('appleX');
+        const inputAppleY = document.getElementById('appleY');
+        const inputLightSize = document.getElementById('lightSize');
+
+        // 3D 구체 안의 좌표를 브라우저 2D 화면 픽셀 좌표(X, Y)로 치환해 주는 최첨단 가상 투영 함수
+        function getProjected2DPos(vector3D) {
+            const wp = vector3D.clone();
+            wp.project(camera); // 카메라 렌더링 뷰 기준 투영
+            
+            const rect = container.getBoundingClientRect();
+            const x = (wp.x * .5 + .5) * rect.width;
+            const y = (-(wp.y * .5) + .5) * rect.height;
+            return { x, y };
+        }
+
+        function updateSimulation() {
+            const ax = parseFloat(inputAppleX.value);
+            const ay = parseFloat(inputAppleY.value);
+            const lSize = parseFloat(inputLightSize.value);
+
+            appleMesh.position.set(ax, ay, 0);
+            lightMesh.scale.set(lSize, lSize, lSize);
+
+            const lx = -8;
+            const ly = 0;
+            const sx = 7;
+            const rLight = 0.6 * lSize;
+            const rApple = 0.9;
+
+            const d1 = ax - lx;
+            const d2 = sx - ax;
+            const ratio = (d1 + d2) / d1;
+
+            let uRadius = (rApple * ratio) - (rLight * (d2 / d1));
+            let pRadius = (rApple * ratio) + (rLight * (d2 / d1));
+
+            const shadowCenterY = ay * ratio;
+
+            penumbraMesh.position.y = shadowCenterY;
+            penumbraMesh.scale.set(pRadius, pRadius, 1);
+
+            if (uRadius <= 0) {
+                umbraMesh.visible = false;
+                uRadius = 0;
+            } else {
+                umbraMesh.visible = true;
+                umbraMesh.position.y = shadowCenterY;
+                umbraMesh.scale.set(uRadius, uRadius, 1);
+            }
+
+            // 광선 좌표 동기화
+            updateRayCoords(rayLines[0], lx, ly + rLight, ax, ay + rApple, sx, shadowCenterY + uRadius);
+            updateRayCoords(rayLines[1], lx, ly - rLight, ax, ay - rApple, sx, shadowCenterY - uRadius);
+            updateRayCoords(rayLines[2], lx, ly - rLight, ax, ay + rApple, sx, shadowCenterY + pRadius);
+            updateRayCoords(rayLines[3], lx, ly + rLight, ax, ay - rApple, sx, shadowCenterY - pRadius);
+
+            // 🌟 🌟 🌟 [지시선 고정 및 오버레이 라벨링 물리 동기화 연산] 🌟 🌟 🌟
+            // 3D 공간 상에서 본그림자와 반그림자의 정밀 좌표 추출
+            const posUmbra3D = new THREE.Vector3(6.95, shadowCenterY, 0);
+            const posPenumbra3D = new THREE.Vector3(6.95, shadowCenterY + (pRadius + uRadius)/2, 0); // 반그림자 도넛 영역 중심 부근
+
+            // 3D 위치를 2D 화면 스크린 픽셀 위치로 변환
+            const posUmbra2D = getProjected2DPos(posUmbra3D);
+            const posPenumbra2D = getProjected2DPos(posPenumbra3D);
+
+            // HTML 대형 팻말 요소를 가져오기
+            const labelUmbra = document.getElementById('htmlLabelUmbra');
+            const labelPenumbra = document.getElementById('htmlLabelPenumbra');
+
+            // 명찰 박스의 높이값 보정
+            const halfBoxHeight = 22; 
+
+            // 1. 본그림자 명찰 위치를 그림자 근처 우측 하단 평면에 가시 배치하고 선 연결
+            labelUmbra.style.top = (posUmbra2D.y - halfBoxHeight + 80) + 'px'; 
+            const lineUmbra = document.getElementById('lineUmbra');
+            lineUmbra.setAttribute('x1', posUmbra2D.x);
+            lineUmbra.setAttribute('y1', posUmbra2D.y);
+            lineUmbra.setAttribute('x2', container.clientWidth - 300);
+            lineUmbra.setAttribute('y2', posUmbra2D.y + 80);
+
+            // 2. 반그림자 명찰 위치를 그림자 근처 우측 상단 평면에 가시 배치하고 선 연결
+            labelPenumbra.style.top = (posPenumbra2D.y - halfBoxHeight - 80) + 'px';
+            const linePenumbra = document.getElementById('linePenumbra');
+            linePenumbra.setAttribute('x1', posPenumbra2D.x);
+            linePenumbra.setAttribute('y1', posPenumbra2D.y);
+            linePenumbra.setAttribute('x2', container.clientWidth - 300);
+            linePenumbra.setAttribute('y2', posPenumbra2D.y - 80);
+
+            // 본그림자가 완전 소멸했을 때 지시선 제어 처리
+            if(uRadius <= 0) {
+                labelUmbra.style.display = 'none';
+                lineUmbra.style.display = 'none';
+            } else {
+                labelUmbra.style.display = 'flex';
+                lineUmbra.style.display = 'block';
+            }
+        }
+
+        function updateRayCoords(line, x1, y1, x2, y2, targetX, targetY) {
+            const positions = line.geometry.attributes.position.array;
+            positions[0] = x1; positions[1] = y1; positions[2] = 0;
+            positions[3] = targetX; positions[4] = targetY; positions[5] = 0;
+            line.geometry.attributes.position.needsUpdate = true;
+            line.computeLineDistances(); 
+        }
+
+        inputAppleX.addEventListener('input', updateSimulation);
+        inputAppleY.addEventListener('input', updateSimulation);
+        inputLightSize.addEventListener('input', updateSimulation);
+
+        // controls 시점 회전 시 지시선 좌표도 실시간으로 다시 쫓아가야 하므로 루프에 주입
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update(); 
+            updateSimulation(); // 마우스 드래그 회전 시 지시선 좌표 추적 동기화
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        updateSimulation();
+        animate();
+    </script>
+</body>
+</html>
